@@ -65,7 +65,25 @@ internal sealed partial class CollageEditor : Form
             Invalidate();
         };
         if (library.Errors.Count > 0) status = "Некоторые изображения не удалось загрузить.";
-        timer.Tick += (s, e) => { PollCut(); UpdatePrintState(); if (!DialogOpen && ++photoTick == 10) { photoTick = 0; library.RefreshPhotos(); UpdateCaptionInputBounds(); } Invalidate(); };
+        timer.Tick += (s, e) => {
+            PollPhone();
+            PollCut();
+            UpdatePrintState();
+            if ((!DialogOpen || phoneDialog) && ++photoTick == 10)
+            {
+                photoTick = 0;
+                int count = library.Photos.Count;
+                library.RefreshPhotos();
+                if (library.Photos.Count > count && !scrolling && dragging == null && !movingPhoto && !captionInput.Focused)
+                {
+                    var last = PhotoCell(library.Photos.Count-1);
+                    if (last.Bottom > Catalog.Bottom + scrollOffset || last.Top < Catalog.Top + scrollOffset)
+                        SetScroll(last.Top - Catalog.Top - 40);
+                }
+                UpdateCaptionInputBounds();
+            }
+            Invalidate();
+        };
         UpdatePrintState();
         timer.Start();
     }
@@ -92,6 +110,7 @@ internal sealed partial class CollageEditor : Form
         if (disposing)
         {
             timer.Dispose();
+            StopPhone();
             StopCut();
             ClearCuts();
             if (captionInputFont != null) captionInputFont.Dispose();
@@ -348,7 +367,7 @@ internal sealed partial class CollageEditor : Form
         var b = selected.Bounds;
         float x = p.X + b.X * p.Width / composition.Template.paperWidthMm;
         float y = p.Y + b.Y * p.Height / composition.Template.paperHeightMm;
-        if (y < 43) y += b.Height * p.Height / composition.Template.paperHeightMm + 86;
+        if (y < 43 || (config.phoneUploadEnabled && y < PhoneButton.Bottom+43 && x+82 > PhoneButton.Left && x<PhoneButton.Right)) y += b.Height * p.Height / composition.Template.paperHeightMm + 86;
         return new RectangleF(Math.Max(5,Math.Min(704,x)) + (plus ? 43 : 0), Math.Max(5, Math.Min(632,y-43)),39,38);
     }
 
@@ -388,6 +407,7 @@ internal sealed partial class CollageEditor : Form
             Button(g,PhotoPlus,"+",composition.PhotoScale<6,true);
             Button(g,PhotoReset,"Сбросить фото");
         }
+        if (config.phoneUploadEnabled) Button(g,PhoneButton,receiver==null ? "Подключить телефон" : "Приём фото · QR-код",true,true);
         Button(g,Visitor,"Новый посетитель");
         if (DialogOpen) DrawDialog(g);
     }
@@ -422,6 +442,7 @@ internal sealed partial class CollageEditor : Form
         mouse = point;
         if (captionInput.Focused) ActiveControl = null;
         if (DialogOpen) { if (button == MouseButtons.Left) DialogClick(point); return; }
+        if (config.phoneUploadEnabled && button==MouseButtons.Left && PhoneButton.Contains(point)) { OpenPhone(); return; }
         if (button == MouseButtons.Left && Visitor.Contains(point))
         {
             EndDrag();

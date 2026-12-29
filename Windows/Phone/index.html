@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Фото для макета</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f2fa;color:#19263f;font:17px system-ui}
+main{max-width:460px;margin:6vh auto;padding:24px}h1{font-size:30px;margin:12px 0}
+small{font-weight:750;color:#5741cc;letter-spacing:2px}
+p{line-height:1.45;color:#52637d}button{width:100%;border:0;border-radius:16px;background:#5741cc;color:white;font:600 19px system-ui;padding:20px;margin-top:12px}
+button+button{background:white;color:#4935ba}button:disabled{opacity:.55}
+#status{font-weight:600;color:#166346}#status.error{color:#ae3243}
+</style>
+<main><small>МАСТЕРСКАЯ КОЛЛАЖА</small>
+<h1>Фото для макета</h1><p>Снимок отправится на компьютер сразу после выбора.</p>
+<input hidden id="camera" type="file" accept="image/*" capture="environment">
+<input hidden id="gallery" type="file" accept="image/*">
+<button>Сделать фото</button><button>Выбрать из галереи</button>
+<p id="status" role="status" aria-live="polite"></p></main>
+<script>
+const key=location.hash.slice(1), statusBox=document.querySelector('#status'), buttons=document.querySelectorAll('button');
+function message(text,error=false){statusBox.textContent=text;statusBox.className=error?'error':''}
+const expired='Откройте QR-код на компьютере и отсканируйте его ещё раз.';
+if(!key)message(expired,true);
+document.querySelectorAll('input').forEach((input,i)=>{
+ buttons[i].disabled=!key;
+ buttons[i].onclick=()=>input.click();
+ input.onchange=async()=>{
+  const file=input.files[0];if(!file)return;
+  buttons.forEach(b=>b.disabled=true);
+  const url=URL.createObjectURL(file);
+  let timer;
+  try{
+   message('Готовим фото…');
+   const img=new Image();img.src=url;await img.decode();
+   const k=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight));
+   const canvas=document.createElement('canvas');
+   canvas.width=Math.round(img.naturalWidth*k);canvas.height=Math.round(img.naturalHeight*k);
+   const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+   ctx.drawImage(img,0,0,canvas.width,canvas.height);
+   const data=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.94));
+   if(!data)throw Error();
+   message('Отправляем…');
+   const controller=new AbortController();
+   timer=setTimeout(()=>controller.abort(),30000);
+   const res=await fetch('/photo',{method:'POST',headers:{'X-Session':key},body:data,signal:controller.signal});
+   if(res.ok)message('Фото доставлено ✓ Можно отправить следующее.');
+   else message(({403:expired,429:'Идёт другая передача. Повторите через несколько секунд.',507:'Проверьте свободное место и доступ к Photos на компьютере.'})[res.status]||'Не удалось принять фото. Попробуйте другой снимок.',true);
+  }catch(e){message(timer?'Проверьте Wi-Fi и приём фото на компьютере.':'Не удалось открыть фото. Выберите JPEG или PNG.',true)}
+  finally{clearTimeout(timer);URL.revokeObjectURL(url);input.value='';buttons.forEach(b=>b.disabled=false)}
+ };
+});
+</script></html>

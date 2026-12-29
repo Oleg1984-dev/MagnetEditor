@@ -1,4 +1,5 @@
 ﻿{
+  "phoneUploadEnabled": true,
   "stickerCategories": ["Логотипы", "Мемы", "Мультяшки", "Люди"],
   "templates": [
     {

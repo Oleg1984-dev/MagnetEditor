@@ -23,7 +23,7 @@ internal sealed partial class CollageEditor
     string warning = "";
     Task<Bitmap> pending;
     CancellationTokenSource cancellation;
-    bool DialogOpen { get { return photo != null || resetting; } }
+    bool DialogOpen { get { return phoneDialog || photo != null || resetting; } }
 
     internal RectangleF CutCell(int index)
     {
@@ -49,13 +49,15 @@ internal sealed partial class CollageEditor
     void DrawDialog(Graphics g)
     {
         Fill(g,new RectangleF(0,0,1200,675),Color.FromArgb(155,15,24,44));
+        if (phoneDialog) { DrawPhone(g); return; }
         if (resetting)
         {
             Fill(g,new RectangleF(330,226,540,222),Color.White);
             Label(g,"Новый посетитель?",new RectangleF(345,243,510,40),25,Ink,true,true);
-            Label(g,"Макет, надпись и мои стикеры будут очищены.\nФотографии останутся в каталоге.",
-                new RectangleF(340,284,520,68),18,Muted,false,true);
-            Button(g,Confirm,"Очистить",true,true);
+            Label(g,warning.Length==0 ?
+                "Все JPG, JPEG и PNG в Photos удалятся с диска.\nМакет, надпись и мои стикеры будут очищены." : warning,
+                new RectangleF(340,284,520,68),17,warning.Length==0 ? Muted : Color.Firebrick,false,true);
+            Button(g,Confirm,warning.Length==0 ? "Удалить и начать" : "Повторить",true,true);
             Button(g,CancelReset,"Отмена");
             return;
         }
@@ -93,6 +95,7 @@ internal sealed partial class CollageEditor
     {
         StopCut();
         photo = null;
+        phoneDialog = false;
         resetting = false;
         warning = "";
         UpdateCaptionInputBounds();
@@ -101,10 +104,16 @@ internal sealed partial class CollageEditor
 
     void DialogClick(PointF p)
     {
+        if (phoneDialog) { PhoneClick(p); return; }
         if (resetting)
         {
             if (Confirm.Contains(p))
             {
+                if (!library.DeleteVisitorPhotos())
+                {
+                    warning = "Не все фото удалены. Дождитесь передачи,\nзакройте открытые файлы и проверьте доступ к Photos.";
+                    return;
+                }
                 selected = dragging = null;
                 composition = new Composition(config.templates[0],library.Backgrounds.Count==0 ? null : library.Backgrounds[0]);
                 captionInput.Clear();

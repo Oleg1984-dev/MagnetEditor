@@ -58,10 +58,10 @@ internal static class CollageEditorTest
         string previews = args.Length > 1 ? args[1] : Path.GetTempPath();
         var config = EditorConfig.Load(folder);
         Application.EnableVisualStyles();
-        using (var library = new ImageLibrary(folder))
+        string testPhotos = Path.Combine(Path.GetTempPath(),"MagnetPhotos-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(testPhotos);
+        using (var library = new ImageLibrary(folder,testPhotos))
         {
-            foreach (var original in library.Photos) original.Dispose();
-            library.Photos.Clear();
             using (var editor = new CollageEditor(config, library))
             {
             Check(library.Backgrounds.Count >= 8 && library.Stickers.Count >= 2, "Old assets are external");
@@ -69,6 +69,35 @@ internal static class CollageEditorTest
             var composition = Current(editor);
             Check(composition.Template == config.templates[0], "Editor starts with first template");
             SavePreview(editor, Path.Combine(previews, "collage-start.png"));
+            bool enabled = config.phoneUploadEnabled;
+            config.phoneUploadEnabled = false;
+            editor.HandleDown(new PointF(400,30),MouseButtons.Left);
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(CollageEditor);
+            Check(!(bool)type.GetField("phoneDialog",flags).GetValue(editor) &&
+                type.GetField("receiver",flags).GetValue(editor)==null,"Phone disabled");
+            if (Environment.GetEnvironmentVariable("COLLAGE_TEST_PHONE")=="1")
+            {
+                config.phoneUploadEnabled = true;
+                type.GetField("networks",flags).SetValue(editor,new[]{"127.0.0.1"});
+                type.GetField("phoneDialog",flags).SetValue(editor,true);
+                type.GetMethod("StartPhone",flags).Invoke(editor,null);
+                for (int attempt=0;attempt<150;attempt++)
+                {
+                    System.Threading.Thread.Sleep(100);
+                    type.GetMethod("PollPhone",flags).Invoke(editor,null);
+                    if (type.GetField("qrCode",flags).GetValue(editor)!=null ||
+                        type.GetField("receiver",flags).GetValue(editor)==null) break;
+                }
+                Check(type.GetField("qrCode",flags).GetValue(editor)!=null,"Phone QR generated");
+                SavePreview(editor,Path.Combine(previews,"collage-qr.png"));
+                editor.HandleDown(new PointF(730,580),MouseButtons.Left);
+                Check(type.GetField("receiver",flags).GetValue(editor)!=null,"Close keeps receiver");
+                editor.HandleDown(new PointF(400,30),MouseButtons.Left);
+                editor.HandleDown(new PointF(440,580),MouseButtons.Left);
+                Check(type.GetField("receiver",flags).GetValue(editor)==null,"Disconnect phone");
+            }
+            config.phoneUploadEnabled = enabled;
             var t = composition.Template;
             editor.HandleDown(new PointF(1015, 260), MouseButtons.Left);
             Check(composition.Background == library.Backgrounds[6], "Select background");
@@ -219,15 +248,36 @@ internal static class CollageEditorTest
                 editor.HandleDown(new PointF(850,editor.CutCell(0).Y+15-176),MouseButtons.Left);
                 Check(composition.Stickers[before+2].Image==generated,"My stickers");
             }
+            string jpg = Path.Combine(testPhotos,"visitor.JPG");
+            string keep = Path.Combine(testPhotos,".gitkeep");
+            File.WriteAllText(keep,"");
+            library.Backgrounds[0].Save(jpg,ImageFormat.Jpeg);
+            library.Backgrounds[0].Save(Path.Combine(testPhotos,"visitor.jpeg"),ImageFormat.Jpeg);
+            library.Backgrounds[0].Save(Path.Combine(testPhotos,"visitor.png"),ImageFormat.Png);
+            library.RefreshPhotos();
             using (var snapshot = new PrintSnapshot(composition))
             {
                 editor.HandleDown(new PointF(350,640),MouseButtons.Left);
                 editor.HandleDown(new PointF(700,390),MouseButtons.Left);
-                Check(Current(editor)==composition,"Cancel visitor reset");
+                Check(Current(editor)==composition && File.Exists(jpg),"Cancel visitor reset");
                 editor.HandleDown(new PointF(350,640),MouseButtons.Left);
+                string uploadLock = Path.Combine(testPhotos,".upload.lock");
+                using (File.Open(uploadLock,FileMode.Create,FileAccess.Write,FileShare.ReadWrite))
+                {
+                    editor.HandleDown(new PointF(450,390),MouseButtons.Left);
+                    Check(Current(editor)==composition && File.Exists(jpg),"Wait for phone upload");
+                }
                 editor.HandleDown(new PointF(450,390),MouseButtons.Left);
                 Check(Current(editor).Stickers.Count==0 && Current(editor).Caption=="" &&
-                    Current(editor).Background==library.Backgrounds[0] && library.Photos.Count>0,"Visitor reset");
+                    Current(editor).Background==library.Backgrounds[0] && library.Photos.Count==0,"Visitor reset");
+                Check(File.Exists(keep) && Directory.GetFiles(testPhotos).Length==2,"Only photos deleted");
+                library.Backgrounds[0].Save(jpg,ImageFormat.Jpeg);
+                library.RefreshPhotos();
+                Check(library.Photos.Count==1,"Same filename for next visitor");
+                File.Delete(jpg);
+                File.Delete(keep);
+                File.Delete(uploadLock);
+                Directory.Delete(testPhotos);
                 Check(snapshot.Document.Stickers.Count>0 && snapshot.Document.Stickers[0].Image.Width>0,"Print survives reset");
             }
             bool landscape, isCustom;

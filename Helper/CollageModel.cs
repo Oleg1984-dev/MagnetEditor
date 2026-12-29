@@ -88,6 +88,7 @@ public sealed class TemplateConfig
 
 public sealed class EditorConfig
 {
+    public bool phoneUploadEnabled { get; set; }
     public string[] stickerCategories { get; set; }
     public TemplateConfig[] templates { get; set; }
 
@@ -118,10 +119,12 @@ internal sealed class ImageLibrary : IDisposable
     readonly string photos;
     public readonly string AiFolder;
 
-    public ImageLibrary(string folder)
+    static readonly string[] extensions = { ".png", ".jpg", ".jpeg" };
+
+    public ImageLibrary(string folder, string photoDirectory = null)
     {
         AiFolder = Path.GetFullPath(Path.Combine(folder,"AI"));
-        photos = Path.Combine(folder, "Photos");
+        photos = Path.GetFullPath(photoDirectory ?? Path.Combine(folder, "Photos"));
         RefreshPhotos();
         Load(Path.Combine(folder, "Backgrounds"), Backgrounds);
         string root = Path.Combine(folder, "Stickers");
@@ -150,6 +153,33 @@ internal sealed class ImageLibrary : IDisposable
         catch (UnauthorizedAccessException) {}
     }
 
+    public bool DeleteVisitorPhotos()
+    {
+        try
+        {
+            if (Directory.Exists(photos))
+            {
+                if ((File.GetAttributes(photos) & FileAttributes.ReparsePoint) != 0) return false;
+                // The phone holds this file open while receiving and publishing a photo.
+                using (File.Open(Path.Combine(photos, ".upload.lock"), FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite, FileShare.None))
+                {
+                    foreach (string file in Directory.GetFiles(photos))
+                    {
+                        if (!extensions.Contains(Path.GetExtension(file).ToLowerInvariant())) continue;
+                        File.Delete(file);
+                    }
+                }
+            }
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        foreach (var image in Photos) image.Dispose();
+        Photos.Clear();
+        seen.Clear();
+        return true;
+    }
+
     Bitmap Decode(string file)
     {
         using (var source = Image.FromFile(file))
@@ -166,7 +196,6 @@ internal sealed class ImageLibrary : IDisposable
             Errors.Add("Нет папки " + Path.GetFileName(folder));
             return;
         }
-        var extensions = new[] { ".png", ".jpg", ".jpeg" };
         foreach (string file in Directory.GetFiles(folder).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
         {
             if (!extensions.Contains(Path.GetExtension(file).ToLowerInvariant())) continue;
