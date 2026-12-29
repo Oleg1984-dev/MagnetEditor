@@ -1,0 +1,43 @@
+﻿{
+  "stickerCategories": ["Логотипы", "Мемы", "Мультяшки", "Люди"],
+  "templates": [
+    {
+      "name": "Большой прямоугольник",
+      "paperWidthMm": 148,
+      "paperHeightMm": 105,
+      "shape": "rectangle",
+      "cutWidthMm": 90,
+      "cutHeightMm": 60,
+      "cornerRadiusMm": 3,
+      "guideInsetMm": 3,
+      "captionGapMm": 2,
+      "centerXMm": 74,
+      "centerYMm": 52.5
+    },
+    {
+      "name": "Круг",
+      "paperWidthMm": 148,
+      "paperHeightMm": 105,
+      "shape": "circle",
+      "cutWidthMm": 65,
+      "cutHeightMm": 65,
+      "guideInsetMm": 3,
+      "captionGapMm": 2,
+      "centerXMm": 74,
+      "centerYMm": 52.5
+    },
+    {
+      "name": "Маленький прямоугольник",
+      "paperWidthMm": 148,
+      "paperHeightMm": 105,
+      "shape": "rectangle",
+      "cutWidthMm": 50,
+      "cutHeightMm": 35,
+      "cornerRadiusMm": 3,
+      "guideInsetMm": 3,
+      "captionGapMm": 2,
+      "centerXMm": 74,
+      "centerYMm": 52.5
+    }
+  ]
+}

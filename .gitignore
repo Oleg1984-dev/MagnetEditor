@@ -1,0 +1,10 @@
+/Library/
+/Logs/
+/Temp/
+/UserSettings/
+/obj/
+/.vs/
+__pycache__/
+*.pyc
+/Windows/Photos/*
+!/Windows/Photos/.gitkeep
